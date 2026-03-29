@@ -1,6 +1,7 @@
 package com.demo.bankdiscount.service.impl;
 
 import com.demo.bankdiscount.common.exception.BusinessException;
+import com.demo.bankdiscount.dto.PayOrderRequest;
 import com.demo.bankdiscount.dto.RefundOrderRequest;
 import com.demo.bankdiscount.dto.SubmitOrderRequest;
 import com.demo.bankdiscount.entity.OrderInfo;
@@ -33,9 +34,42 @@ public class OrderServiceImpl implements OrderService {
         LocalDateTime now = LocalDateTime.now();
         userDiscountMapper.expireCoupons(userId, now, now);
 
-        Long couponId = request.getEffectiveCouponId();
+        OrderInfo orderInfo = new OrderInfo();
+        orderInfo.setOrderNo(OrderNoGenerator.generate());
+        orderInfo.setUserId(userId);
+        orderInfo.setOriginAmount(request.getOriginAmount());
+        orderInfo.setCouponId(null);
+        orderInfo.setPayBankName(null);
+        orderInfo.setDiscountAmount(BigDecimal.ZERO);
+        orderInfo.setPayAmount(request.getOriginAmount());
+        orderInfo.setStatus(OrderStatus.PENDING_PAY.name());
+        orderInfo.setCreatedAt(now);
+        orderInfo.setUpdatedAt(now);
+        orderMapper.insert(orderInfo);
+        return orderMapper.selectByOrderNo(orderInfo.getOrderNo());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public OrderInfo payOrder(String orderNo, PayOrderRequest request, String userId) {
+        LocalDateTime now = LocalDateTime.now();
+        OrderInfo orderInfo = getOrder(orderNo, userId);
+        if (OrderStatus.PAID.name().equals(orderInfo.getStatus())) {
+            return orderInfo;
+        }
+        if (!OrderStatus.PENDING_PAY.name().equals(orderInfo.getStatus())) {
+            throw new BusinessException("Order status does not allow payment");
+        }
+
+        userDiscountMapper.expireCoupons(userId, now, now);
+
+        Long couponId = request != null && request.getEffectiveCouponId() != null
+                ? request.getEffectiveCouponId()
+                : orderInfo.getCouponId();
+        String payBankName = request != null && StringUtils.hasText(request.getNormalizedPayBankName())
+                ? request.getNormalizedPayBankName()
+                : orderInfo.getPayBankName();
         BigDecimal discountAmount = BigDecimal.ZERO;
-        String payBankName = StringUtils.hasText(request.getPayBankName()) ? request.getPayBankName().trim() : null;
 
         if (couponId != null) {
             UserDiscount coupon = userDiscountMapper.selectDetailByCouponIdAndUserId(couponId, userId);
@@ -49,75 +83,35 @@ public class OrderServiceImpl implements OrderService {
                 userDiscountMapper.updateStatus(couponId, userId, DiscountStatus.UNUSED.name(), DiscountStatus.EXPIRED.name(), now);
                 throw new BusinessException("Coupon has expired");
             }
-            if (request.getOriginAmount().compareTo(coupon.getThresholdAmount()) < 0) {
+            if (orderInfo.getOriginAmount().compareTo(coupon.getThresholdAmount()) < 0) {
                 throw new BusinessException("Order amount does not meet the threshold");
             }
             if (!StringUtils.hasText(payBankName)) {
-                payBankName = coupon.getBankName();
+                throw new BusinessException("Please select a bank card first");
             }
             if (!coupon.getBankName().equals(payBankName)) {
                 throw new BusinessException("Selected bank card does not match the coupon bank");
             }
             discountAmount = coupon.getDiscountAmount();
-        }
 
-        BigDecimal payAmount = request.getOriginAmount().subtract(discountAmount);
-        if (payAmount.compareTo(BigDecimal.ZERO) < 0) {
-            payAmount = BigDecimal.ZERO;
-        }
-
-        OrderInfo orderInfo = new OrderInfo();
-        orderInfo.setOrderNo(OrderNoGenerator.generate());
-        orderInfo.setUserId(userId);
-        orderInfo.setOriginAmount(request.getOriginAmount());
-        orderInfo.setCouponId(couponId);
-        orderInfo.setPayBankName(payBankName);
-        orderInfo.setDiscountAmount(discountAmount);
-        orderInfo.setPayAmount(payAmount);
-        orderInfo.setStatus(OrderStatus.PENDING_PAY.name());
-        orderInfo.setCreatedAt(now);
-        orderInfo.setUpdatedAt(now);
-        orderMapper.insert(orderInfo);
-        return orderMapper.selectByOrderNo(orderInfo.getOrderNo());
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public OrderInfo payOrder(String orderNo, String userId) {
-        LocalDateTime now = LocalDateTime.now();
-        OrderInfo orderInfo = getOrder(orderNo, userId);
-        if (OrderStatus.PAID.name().equals(orderInfo.getStatus())) {
-            return orderInfo;
-        }
-        if (!OrderStatus.PENDING_PAY.name().equals(orderInfo.getStatus())) {
-            throw new BusinessException("Order status does not allow payment");
-        }
-
-        if (orderInfo.getCouponId() != null) {
-            userDiscountMapper.expireCoupons(userId, now, now);
-            UserDiscount coupon = userDiscountMapper.selectDetailByCouponIdAndUserId(orderInfo.getCouponId(), userId);
-            if (coupon == null) {
-                throw new BusinessException("Coupon linked to order does not exist");
-            }
-            if (!DiscountStatus.UNUSED.name().equals(coupon.getStatus())) {
-                throw new BusinessException("Coupon is not available");
-            }
-            if (now.isAfter(coupon.getExpireTime())) {
-                userDiscountMapper.updateStatus(coupon.getCouponId(), userId, DiscountStatus.UNUSED.name(), DiscountStatus.EXPIRED.name(), now);
-                throw new BusinessException("Coupon has expired");
-            }
             int discountRows = userDiscountMapper.updateStatus(coupon.getCouponId(), userId, DiscountStatus.UNUSED.name(), DiscountStatus.USED.name(), now);
             if (discountRows == 0) {
                 throw new BusinessException("Failed to mark coupon as used");
             }
         }
 
-        int orderRows = orderMapper.markPaid(orderNo, userId, now, now);
+        BigDecimal payAmount = orderInfo.getOriginAmount().subtract(discountAmount);
+        if (payAmount.compareTo(BigDecimal.ZERO) < 0) {
+            payAmount = BigDecimal.ZERO;
+        }
+
+        int orderRows = orderMapper.markPaid(orderNo, userId, couponId, payBankName, discountAmount, payAmount, now, now);
         if (orderRows == 0) {
             throw new BusinessException("Failed to pay order");
         }
         return orderMapper.selectByOrderNo(orderNo);
     }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public OrderInfo cancelOrder(String orderNo, String userId) {

@@ -66,10 +66,10 @@ export const api = {
       body: JSON.stringify(payload),
     })
   },
-  payOrder(orderNo) {
+  payOrder(orderNo, payload = {}) {
     return request(`/api/orders/${orderNo}/pay`, {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload),
     })
   },
   refundOrder(orderNo, refundAmount) {
@@ -92,6 +92,18 @@ export const api = {
   },
   getAdminActivities(params) {
     return request(`/api/admin/activities${buildQuery(params)}`)
+  },
+  updateActivityStatus(id, payload) {
+    return request(`/api/admin/activities/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  getAdminOverview() {
+    return request('/api/admin/stats/overview')
+  },
+  getAdminActivityStats() {
+    return request('/api/admin/stats/activities')
   },
   getReceiveRecords(params) {
     return request(`/api/admin/coupons/receives${buildQuery(params)}`)

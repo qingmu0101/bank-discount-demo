@@ -385,7 +385,7 @@
                   </div>
                 </div>
 
-                <button class="primary-btn wide-btn" @click="goToPayment">去支付</button>
+                <button class="primary-btn wide-btn" @click="goToPayment">创建订单后去支付</button>
               </article>
 
               <article class="content-panel order-list-card">
@@ -464,11 +464,11 @@
                 <section class="pay-section-block">
                   <div class="pay-section-head">
                     <h4>立减金</h4>
-                    <button v-if="!activeOrder" class="subtle-link" @click="clearCouponSelection">不使用</button>
+                    <button class="subtle-link" @click="clearCouponSelection">不使用</button>
                   </div>
 
-                  <div v-if="activeOrder" class="hint-box">当前订单已经创建，本次支付方案已固定。</div>
-                  <div v-else-if="eligibleCoupons.length === 0" class="hint-box">当前金额没有满足门槛的可用立减金。</div>
+                  <div v-if="activeOrder" class="hint-box">订单已创建，请在当前页选择立减金和银行卡后完成支付。</div>
+                  <div v-if="eligibleCoupons.length === 0" class="hint-box">当前金额没有满足门槛的可用立减金。</div>
                   <div v-else class="pay-coupon-list">
                     <button
                       v-for="coupon in eligibleCoupons"
@@ -499,6 +499,7 @@
                       :style="{ '--card-start': card.start, '--card-end': card.end }"
                       @click="pickBankCard(card)"
                     >
+                      <span v-if="selectedBankCard?.id === card.id" class="bank-card-check">已选</span>
                       <strong>{{ card.bankName }}</strong>
                       <p>{{ card.cardType }} · 尾号 {{ card.tailNo }}</p>
                     </button>
@@ -507,7 +508,7 @@
 
                 <div class="payment-actions">
                   <button class="subtle-btn" @click="backToOrderDraft">返回订单</button>
-                  <button class="primary-btn" @click="submitForPayment">{{ activeOrder ? '确认支付' : '创建订单并支付' }}</button>
+                  <button class="primary-btn" @click="submitForPayment">确认支付</button>
                 </div>
               </article>
             </template>
@@ -541,9 +542,9 @@
         <p class="section-kicker">退款确认</p>
         <h3>确认申请退款？</h3>
         <div class="refund-box">
-          <div>
+          <div class="refund-box-wide">
             <span>订单号</span>
-            <strong>{{ refundTarget?.orderNo }}</strong>
+            <strong class="refund-order-no">{{ refundTarget?.orderNo }}</strong>
           </div>
           <div>
             <span>实付金额</span>
@@ -678,24 +679,26 @@ const currentUserOrders = computed(() => {
 })
 const walletDisplayList = computed(() => (walletTab.value === 'available' ? availableCoupons.value : historyCoupons.value))
 const eligibleCoupons = computed(() => {
-  const amount = Number(orderDraft.originAmount || 0)
+  const amount = Number(activeOrder.value?.originAmount ?? orderDraft.originAmount ?? 0)
   return availableCoupons.value.filter((coupon) => amount >= Number(coupon.thresholdAmount || 0))
 })
 const paymentCouponBankName = computed(() => {
-  if (activeOrder.value?.couponId) return activeOrder.value.payBankName || activeOrder.value.bankName || ''
-  return selectedPaymentCoupon.value?.bankName || ''
+  if (selectedPaymentCoupon.value) return selectedPaymentCoupon.value.bankName || ''
+  if (activeOrder.value?.status === 'PAID') return activeOrder.value.payBankName || activeOrder.value.bankName || ''
+  return ''
 })
 const paymentSummary = computed(() => {
-  if (activeOrder.value) {
-    return {
-      originAmount: Number(activeOrder.value.originAmount || 0),
-      discountAmount: Number(activeOrder.value.discountAmount || 0),
-      payAmount: Number(activeOrder.value.payAmount || 0),
-    }
-  }
+  const originAmount = Number(activeOrder.value?.originAmount ?? orderDraft.originAmount ?? 0)
+  const boundCoupon = selectedPaymentCoupon.value
+    || (activeOrder.value?.couponId
+      ? availableCoupons.value.find((coupon) => coupon.couponId === activeOrder.value.couponId) || null
+      : null)
+  const discountAmount = activeOrder.value && activeOrder.value.status !== 'PENDING_PAY'
+    ? Number(activeOrder.value.discountAmount || 0)
+    : boundCoupon
+      ? Number(boundCoupon.discountAmount || 0)
+      : 0
 
-  const originAmount = Number(orderDraft.originAmount || 0)
-  const discountAmount = selectedPaymentCoupon.value ? Number(selectedPaymentCoupon.value.discountAmount || 0) : 0
   return {
     originAmount,
     discountAmount,
@@ -917,13 +920,11 @@ async function switchPage(page) {
 }
 
 function pickCoupon(coupon) {
-  if (activeOrder.value) return
   selectedPaymentCoupon.value = coupon
   selectedBankCard.value = findMatchingCard(coupon.bankName)
 }
 
 function clearCouponSelection() {
-  if (activeOrder.value) return
   selectedPaymentCoupon.value = null
 }
 
@@ -940,7 +941,7 @@ async function openOrderWithCoupon(coupon) {
   selectedPaymentCoupon.value = coupon
   selectedBankCard.value = findMatchingCard(coupon.bankName)
   currentPage.value = 'orders'
-  orderStage.value = 'payment'
+  orderStage.value = 'draft'
   activeOrder.value = null
   await scrollPhoneContentToTop()
 }
@@ -960,16 +961,33 @@ async function goToPayment() {
     selectedBankCard.value = findMatchingCard(selectedPaymentCoupon.value.bankName)
   }
 
-  orderStage.value = 'payment'
-  await scrollPhoneContentToTop()
+  await safeRun(async () => {
+    await withLoading(async () => {
+      const createdOrder = await api.submitOrder({
+        originAmount: amount,
+      })
+      activeOrder.value = createdOrder
+      orderStage.value = 'payment'
+      currentPage.value = 'orders'
+      await loadOrders()
+      showMessage('订单已创建，请继续支付')
+      await scrollPhoneContentToTop()
+    })
+  }, '创建订单失败')
 }
 
 async function continuePay(order) {
   activeOrder.value = order
   orderStage.value = 'payment'
   currentPage.value = 'orders'
-  selectedPaymentCoupon.value = null
-  selectedBankCard.value = order.payBankName ? findMatchingCard(order.payBankName) : null
+  selectedPaymentCoupon.value = order.couponId
+    ? availableCoupons.value.find((coupon) => coupon.couponId === order.couponId) || null
+    : null
+  selectedBankCard.value = order.payBankName
+    ? findMatchingCard(order.payBankName)
+    : selectedPaymentCoupon.value
+      ? findMatchingCard(selectedPaymentCoupon.value.bankName)
+      : null
   await scrollPhoneContentToTop()
 }
 
@@ -1024,6 +1042,11 @@ async function toggleActivityStatus(activity) {
 
 
 async function submitForPayment() {
+  if (!activeOrder.value) {
+    showMessage('请先创建订单', 'error')
+    return
+  }
+
   if (selectedPaymentCoupon.value && !selectedBankCard.value) {
     showMessage('请选择银行卡', 'error')
     return
@@ -1036,20 +1059,14 @@ async function submitForPayment() {
 
   await safeRun(async () => {
     await withLoading(async () => {
-      let targetOrder = activeOrder.value
-
-      if (!targetOrder) {
-        targetOrder = await api.submitOrder({
-          originAmount: Number(orderDraft.originAmount),
-          couponId: selectedPaymentCoupon.value?.couponId || null,
-          payBankName: selectedBankCard.value?.bankName || null,
-        })
-      }
-
-      await api.payOrder(targetOrder.orderNo)
+      await api.payOrder(activeOrder.value.orderNo, {
+        couponId: selectedPaymentCoupon.value?.couponId || null,
+        payBankName: selectedBankCard.value?.bankName || null,
+      })
       orderStage.value = 'draft'
       activeOrder.value = null
       selectedPaymentCoupon.value = null
+      selectedBankCard.value = null
       await Promise.all([loadCoupons(), loadOrders()])
       showMessage('支付成功')
       await scrollPhoneContentToTop()

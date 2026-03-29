@@ -1,6 +1,7 @@
 package com.demo.bankdiscount.controller;
 
 import com.demo.bankdiscount.common.result.Result;
+import com.demo.bankdiscount.dto.PayOrderRequest;
 import com.demo.bankdiscount.dto.RefundOrderRequest;
 import com.demo.bankdiscount.dto.SubmitOrderRequest;
 import com.demo.bankdiscount.entity.OrderInfo;
@@ -36,8 +37,9 @@ public class OrderController {
     @Operation(summary = "模拟支付成功")
     @PostMapping("/api/orders/{orderNo}/pay")
     public Result<OrderInfo> payOrder(@PathVariable String orderNo,
+                                      @RequestBody(required = false) PayOrderRequest request,
                                       @RequestHeader("X-User-Id") @NotBlank(message = "X-User-Id 不能为空") String userId) {
-        return Result.success("支付成功", orderService.payOrder(orderNo, userId));
+        return Result.success("支付成功", orderService.payOrder(orderNo, request == null ? new PayOrderRequest() : request, userId));
     }
 
     @Operation(summary = "兼容旧版取消订单")

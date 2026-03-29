@@ -428,6 +428,33 @@ input:focus {
   font-size: 18px;
 }
 
+.refund-box {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.refund-box div {
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: rgba(245, 241, 238, 0.88);
+}
+
+.refund-box-wide {
+  grid-column: 1 / -1;
+}
+
+.refund-box strong {
+  margin-top: 8px;
+  line-height: 1.35;
+}
+
+.refund-order-no {
+  font-size: 16px;
+  word-break: break-all;
+}
+
 .quick-jump-row,
 .campaign-list,
 .wallet-ticket-list,
@@ -790,27 +817,45 @@ input:focus {
 }
 
 .bank-card-item {
+  position: relative;
   width: 100%;
-  padding: 16px;
+  padding: 18px 16px;
   text-align: left;
   border-radius: 22px;
   color: #fff;
+  border: 2px solid transparent;
   background: linear-gradient(135deg, var(--card-start), var(--card-end));
   box-shadow: 0 14px 28px rgba(45, 34, 30, 0.14);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease;
 }
 
 .bank-card-item.active {
-  outline: 2px solid rgba(255, 255, 255, 0.88);
-  outline-offset: -2px;
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 18px 34px rgba(36, 27, 23, 0.22), 0 0 0 4px rgba(255, 255, 255, 0.32);
+  transform: translateY(-2px) scale(1.01);
 }
 
 .bank-card-item.mismatch {
   opacity: 0.48;
+  filter: grayscale(0.18);
 }
 
 .bank-card-item p {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   color: rgba(255, 249, 245, 0.84);
+}
+
+.bank-card-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .bottom-nav {
@@ -998,6 +1043,10 @@ input:focus {
   .pay-summary-box,
   .refund-box {
     grid-template-columns: 1fr;
+  }
+
+  .refund-box-wide {
+    grid-column: auto;
   }
 
   .wallet-ticket-body,

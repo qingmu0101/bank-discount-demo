@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -111,7 +112,11 @@ public interface OrderMapper {
 
     @Update("""
         UPDATE trade_order
-        SET status = 'PAID',
+        SET coupon_id = #{couponId},
+            pay_bank_name = #{payBankName},
+            discount_amount = #{discountAmount},
+            pay_amount = #{payAmount},
+            status = 'PAID',
             pay_time = #{payTime},
             updated_at = #{updatedAt}
         WHERE order_no = #{orderNo}
@@ -120,6 +125,10 @@ public interface OrderMapper {
         """)
     int markPaid(@Param("orderNo") String orderNo,
                  @Param("userId") String userId,
+                 @Param("couponId") Long couponId,
+                 @Param("payBankName") String payBankName,
+                 @Param("discountAmount") BigDecimal discountAmount,
+                 @Param("payAmount") BigDecimal payAmount,
                  @Param("payTime") LocalDateTime payTime,
                  @Param("updatedAt") LocalDateTime updatedAt);
 
