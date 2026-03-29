@@ -67,4 +67,14 @@ public interface CampaignMapper {
           AND remain_stock > 0
         """)
     int deductStock(@Param("id") Long id, @Param("updatedAt") LocalDateTime updatedAt);
+
+    @Update("""
+        UPDATE discount_activity
+        SET status = #{status},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+        """)
+    int updateStatus(@Param("id") Long id,
+                     @Param("status") String status,
+                     @Param("updatedAt") LocalDateTime updatedAt);
 }

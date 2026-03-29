@@ -35,27 +35,28 @@ public class OrderServiceImpl implements OrderService {
 
         Long couponId = request.getEffectiveCouponId();
         BigDecimal discountAmount = BigDecimal.ZERO;
-        String payBankName = null;
+        String payBankName = StringUtils.hasText(request.getPayBankName()) ? request.getPayBankName().trim() : null;
 
         if (couponId != null) {
             UserDiscount coupon = userDiscountMapper.selectDetailByCouponIdAndUserId(couponId, userId);
             if (coupon == null) {
-                throw new BusinessException("立减金不存在");
+                throw new BusinessException("Coupon does not exist");
             }
             if (!DiscountStatus.UNUSED.name().equals(coupon.getStatus())) {
-                throw new BusinessException("立减金当前不可用");
+                throw new BusinessException("Coupon is not available");
             }
             if (now.isAfter(coupon.getExpireTime())) {
                 userDiscountMapper.updateStatus(couponId, userId, DiscountStatus.UNUSED.name(), DiscountStatus.EXPIRED.name(), now);
-                throw new BusinessException("立减金已过期");
+                throw new BusinessException("Coupon has expired");
             }
             if (request.getOriginAmount().compareTo(coupon.getThresholdAmount()) < 0) {
-                throw new BusinessException("订单金额未达到使用门槛");
+                throw new BusinessException("Order amount does not meet the threshold");
             }
-
-            payBankName = StringUtils.hasText(request.getPayBankName()) ? request.getPayBankName().trim() : coupon.getBankName();
+            if (!StringUtils.hasText(payBankName)) {
+                payBankName = coupon.getBankName();
+            }
             if (!coupon.getBankName().equals(payBankName)) {
-                throw new BusinessException("支付银行不匹配");
+                throw new BusinessException("Selected bank card does not match the coupon bank");
             }
             discountAmount = coupon.getDiscountAmount();
         }
@@ -89,45 +90,44 @@ public class OrderServiceImpl implements OrderService {
             return orderInfo;
         }
         if (!OrderStatus.PENDING_PAY.name().equals(orderInfo.getStatus())) {
-            throw new BusinessException("订单状态不允许支付");
+            throw new BusinessException("Order status does not allow payment");
         }
 
         if (orderInfo.getCouponId() != null) {
             userDiscountMapper.expireCoupons(userId, now, now);
             UserDiscount coupon = userDiscountMapper.selectDetailByCouponIdAndUserId(orderInfo.getCouponId(), userId);
             if (coupon == null) {
-                throw new BusinessException("关联立减金不存在");
+                throw new BusinessException("Coupon linked to order does not exist");
             }
             if (!DiscountStatus.UNUSED.name().equals(coupon.getStatus())) {
-                throw new BusinessException("立减金当前不可用");
+                throw new BusinessException("Coupon is not available");
             }
             if (now.isAfter(coupon.getExpireTime())) {
                 userDiscountMapper.updateStatus(coupon.getCouponId(), userId, DiscountStatus.UNUSED.name(), DiscountStatus.EXPIRED.name(), now);
-                throw new BusinessException("立减金已过期");
+                throw new BusinessException("Coupon has expired");
             }
             int discountRows = userDiscountMapper.updateStatus(coupon.getCouponId(), userId, DiscountStatus.UNUSED.name(), DiscountStatus.USED.name(), now);
             if (discountRows == 0) {
-                throw new BusinessException("立减金核销失败");
+                throw new BusinessException("Failed to mark coupon as used");
             }
         }
 
         int orderRows = orderMapper.markPaid(orderNo, userId, now, now);
         if (orderRows == 0) {
-            throw new BusinessException("订单支付失败");
+            throw new BusinessException("Failed to pay order");
         }
         return orderMapper.selectByOrderNo(orderNo);
     }
-
     @Override
     @Transactional(rollbackFor = Exception.class)
     public OrderInfo cancelOrder(String orderNo, String userId) {
         OrderInfo orderInfo = getOrder(orderNo, userId);
         if (!OrderStatus.PENDING_PAY.name().equals(orderInfo.getStatus())) {
-            throw new BusinessException("只有待支付订单可以取消");
+            throw new BusinessException("Only pending orders can be canceled");
         }
         int rows = orderMapper.markCanceled(orderNo, userId, LocalDateTime.now());
         if (rows == 0) {
-            throw new BusinessException("取消订单失败");
+            throw new BusinessException("Failed to cancel order");
         }
         return orderMapper.selectByOrderNo(orderNo);
     }
@@ -138,27 +138,36 @@ public class OrderServiceImpl implements OrderService {
         LocalDateTime now = LocalDateTime.now();
         OrderInfo orderInfo = getOrder(orderNo, userId);
         if (OrderStatus.REFUNDED.name().equals(orderInfo.getStatus())) {
-            throw new BusinessException("订单已退款，请勿重复操作");
+            throw new BusinessException("Order has already been refunded");
         }
         if (!OrderStatus.PAID.name().equals(orderInfo.getStatus())) {
-            throw new BusinessException("只有已支付订单可以退款");
+            throw new BusinessException("Only paid orders can be refunded");
         }
-        if (request != null && request.getRefundAmount() != null && request.getRefundAmount().compareTo(orderInfo.getPayAmount()) < 0) {
-            throw new BusinessException("当前版本只支持全额退款");
+        if (request != null && request.getRefundAmount() != null
+                && request.getRefundAmount().compareTo(orderInfo.getPayAmount()) < 0) {
+            throw new BusinessException("Current version only supports full refunds");
         }
 
         int rows = orderMapper.markRefunded(orderNo, userId, now, now);
         if (rows == 0) {
-            throw new BusinessException("退款失败");
+            throw new BusinessException("Failed to refund order");
         }
 
         if (orderInfo.getCouponId() != null) {
             UserDiscount coupon = userDiscountMapper.selectDetailByCouponIdAndUserId(orderInfo.getCouponId(), userId);
             if (coupon != null && DiscountStatus.USED.name().equals(coupon.getStatus())) {
-                String targetStatus = now.isAfter(coupon.getExpireTime()) ? DiscountStatus.EXPIRED.name() : DiscountStatus.UNUSED.name();
-                int discountRows = userDiscountMapper.updateStatus(coupon.getCouponId(), userId, DiscountStatus.USED.name(), targetStatus, now);
+                String targetStatus = now.isAfter(coupon.getExpireTime())
+                        ? DiscountStatus.EXPIRED.name()
+                        : DiscountStatus.UNUSED.name();
+                int discountRows = userDiscountMapper.updateStatus(
+                        coupon.getCouponId(),
+                        userId,
+                        DiscountStatus.USED.name(),
+                        targetStatus,
+                        now
+                );
                 if (discountRows == 0) {
-                    throw new BusinessException("退款后立减金状态更新失败");
+                    throw new BusinessException("Failed to update coupon status after refund");
                 }
             }
         }
@@ -170,10 +179,10 @@ public class OrderServiceImpl implements OrderService {
     public OrderInfo getOrder(String orderNo, String userId) {
         OrderInfo orderInfo = orderMapper.selectByOrderNo(orderNo);
         if (orderInfo == null) {
-            throw new BusinessException("订单不存在");
+            throw new BusinessException("Order does not exist");
         }
         if (StringUtils.hasText(userId) && !userId.equals(orderInfo.getUserId())) {
-            throw new BusinessException("订单不存在");
+            throw new BusinessException("Order does not exist");
         }
         return orderInfo;
     }

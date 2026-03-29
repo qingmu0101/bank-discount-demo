@@ -1,7 +1,10 @@
 package com.demo.bankdiscount.controller;
 
 import com.demo.bankdiscount.common.result.Result;
+import com.demo.bankdiscount.dto.AdminActivityStatsResponse;
+import com.demo.bankdiscount.dto.AdminOverviewResponse;
 import com.demo.bankdiscount.dto.CreateCampaignRequest;
+import com.demo.bankdiscount.dto.UpdateCampaignStatusRequest;
 import com.demo.bankdiscount.entity.BankDiscountCampaign;
 import com.demo.bankdiscount.entity.OrderInfo;
 import com.demo.bankdiscount.entity.UserDiscount;
@@ -49,6 +52,13 @@ public class AdminCampaignController {
         return Result.success(campaignService.getCampaign(id));
     }
 
+    @Operation(summary = "启用或停用活动")
+    @PostMapping("/api/admin/activities/{id}/status")
+    public Result<BankDiscountCampaign> updateCampaignStatus(@PathVariable Long id,
+                                                             @Valid @RequestBody UpdateCampaignStatusRequest request) {
+        return Result.success("活动状态更新成功", campaignService.updateCampaignStatus(id, request.getStatus()));
+    }
+
     @Operation(summary = "查询领取记录")
     @GetMapping("/api/admin/coupons/receives")
     public Result<List<UserDiscount>> listReceiveRecords(
@@ -70,5 +80,17 @@ public class AdminCampaignController {
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String status) {
         return Result.success(campaignService.listUseRecords(activityId, userId, status));
+    }
+
+    @Operation(summary = "运营总览统计")
+    @GetMapping("/api/admin/stats/overview")
+    public Result<AdminOverviewResponse> getOverview() {
+        return Result.success(campaignService.getAdminOverview());
+    }
+
+    @Operation(summary = "活动效果统计列表")
+    @GetMapping("/api/admin/stats/activities")
+    public Result<List<AdminActivityStatsResponse>> listActivityStats() {
+        return Result.success(campaignService.listAdminActivityStats());
     }
 }

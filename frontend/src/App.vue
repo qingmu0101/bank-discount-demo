@@ -1,603 +1,644 @@
 <template>
-  <div class="app-frame">
-    <aside class="mode-rail">
-      <div class="rail-brand">
-        <span class="rail-mark">BD</span>
-        <div>
-          <p>Bank Discount</p>
-          <strong>演示台</strong>
+  <div :class="['demo-shell', `mode-${appMode}`]">
+    <div class="demo-glow demo-glow-left"></div>
+    <div class="demo-glow demo-glow-right"></div>
+
+    <section class="demo-toolbar">
+      <div class="toolbar-copy">
+        <p class="toolbar-kicker">Bank Discount Demo</p>
+        <h1>{{ desktopTitle }}</h1>
+        <p class="toolbar-note">{{ desktopNote }}</p>
+      </div>
+      <div class="toolbar-actions">
+        <div class="mode-switcher">
+          <button class="user-chip" :class="{ active: appMode === 'user' }" @click="switchMode('user')">用户端</button>
+          <button class="user-chip" :class="{ active: appMode === 'admin' }" @click="switchMode('admin')">管理端</button>
         </div>
+        <div v-if="appMode === 'user'" class="user-switcher">
+          <button
+            v-for="candidate in userCandidates"
+            :key="candidate"
+            class="user-chip"
+            :class="{ active: currentUserId === candidate }"
+            @click="switchUser(candidate)"
+          >
+            {{ candidate }}
+          </button>
+        </div>
+        <button class="refresh-btn" @click="handleRefresh">{{ appMode === 'admin' ? '刷新管理台' : '刷新' }}</button>
       </div>
+    </section>
 
-      <div class="mode-switcher">
-        <button class="mode-button" :class="{ active: workspaceMode === 'user' }" @click="switchWorkspace('user')">
-          <span>用户端</span>
-          <small>User</small>
-        </button>
-        <button class="mode-button" :class="{ active: workspaceMode === 'admin' }" @click="switchWorkspace('admin')">
-          <span>管理端</span>
-          <small>Admin</small>
-        </button>
-      </div>
-
-      <div class="rail-note">
-        <p>当前用户</p>
-        <strong>{{ currentUserId }}</strong>
-      </div>
-    </aside>
-
-    <div class="app-shell">
-      <template v-if="workspaceMode === 'user'">
-        <section class="masthead">
-          <div class="masthead-copy">
-            <p class="eyebrow">Bank Discount Demo</p>
-            <h1>立减金演示台</h1>
-            <p class="masthead-desc">
-              用一条清晰主线展示活动配置、领券、下单、支付核销与退款返券。页面风格按“银行活动刊物”重构，强调信息密度与演示效率。
-            </p>
+    <section class="phone-stage">
+      <div :class="['phone-shell', `page-${currentPage}`, `mode-${appMode}`, { 'stage-payment': orderStage === 'payment' }]">
+        <div class="phone-status-bar">
+          <span>9:41</span>
+          <div class="status-icons">
+            <span>5G</span>
+            <span>▮▮▮</span>
+            <span>◉</span>
           </div>
-          <div class="masthead-orbit">
-            <div class="orbit-ring orbit-ring-lg"></div>
-            <div class="orbit-ring orbit-ring-sm"></div>
-            <div class="orbit-core">
-              <span>¥</span>
-            </div>
-            <div class="orbit-ticket">满10.01减10</div>
-          </div>
-        </section>
+        </div>
 
-        <section class="command-bar">
-          <div class="user-switcher">
-            <span class="command-label">演示用户</span>
-            <div class="user-switcher-buttons">
-              <button
-                v-for="candidate in userCandidates"
-                :key="candidate"
-                class="switch-pill"
-                :class="{ active: currentUserId === candidate }"
-                @click="switchUser(candidate)"
-              >
-                {{ candidate }}
+        <header class="phone-header">
+          <button class="header-icon" :class="{ hidden: !canGoBack }" @click="handleBack">
+            ‹
+          </button>
+          <h2>{{ pageTitle }}</h2>
+          <button class="header-icon">•••</button>
+        </header>
+
+        <main ref="phoneContentRef" class="phone-content">
+          <section v-if="appMode === 'admin'" class="page-view admin-page">
+            <article class="hero-banner admin-hero-banner">
+              <p class="hero-tag">运营配置</p>
+              <h3>创建活动、调整状态、观察效果</h3>
+              <p>管理端使用独立接口做活动配置和运营查看，不和用户下单流程混在一起。</p>
+              <div class="hero-metrics admin-overview-grid">
+                <div>
+                  <span>活动数</span>
+                  <strong>{{ adminOverview.totalActivities }}</strong>
+                </div>
+                <div>
+                  <span>进行中</span>
+                  <strong>{{ adminOverview.ongoingActivities }}</strong>
+                </div>
+                <div>
+                  <span>已领券</span>
+                  <strong>{{ adminOverview.receivedCoupons }}</strong>
+                </div>
+                <div>
+                  <span>已支付</span>
+                  <strong>{{ adminOverview.paidOrders }}</strong>
+                </div>
+                <div>
+                  <span>已退款</span>
+                  <strong>{{ adminOverview.refundedOrders }}</strong>
+                </div>
+                <div>
+                  <span>剩余库存</span>
+                  <strong>{{ adminOverview.remainStock }}</strong>
+                </div>
+              </div>
+            </article>
+
+            <section class="content-panel admin-create-panel">
+              <div class="section-head">
+                <div>
+                  <p class="section-kicker">Activity Builder</p>
+                  <h3>创建活动</h3>
+                </div>
+                <button class="subtle-btn" @click="resetActivityForm">重置</button>
+              </div>
+
+              <div class="admin-form-grid">
+                <label class="order-field">
+                  <span>活动名称</span>
+                  <input v-model="activityForm.activityName" placeholder="例如 满10.01减10" />
+                </label>
+                <label class="order-field">
+                  <span>所属银行</span>
+                  <select v-model="activityForm.bankName">
+                    <option v-for="bank in bankOptions" :key="bank" :value="bank">{{ bank }}</option>
+                  </select>
+                </label>
+                <label class="order-field">
+                  <span>优惠金额</span>
+                  <input v-model="activityForm.discountAmount" type="number" min="0.01" step="0.01" />
+                </label>
+                <label class="order-field">
+                  <span>使用门槛</span>
+                  <input v-model="activityForm.thresholdAmount" type="number" min="0.01" step="0.01" />
+                </label>
+                <label class="order-field">
+                  <span>总库存</span>
+                  <input v-model="activityForm.totalStock" type="number" min="1" step="1" />
+                </label>
+                <label class="order-field">
+                  <span>每人限领次数</span>
+                  <input v-model="activityForm.perUserLimit" type="number" min="1" step="1" />
+                </label>
+                <label class="order-field">
+                  <span>开始时间</span>
+                  <input v-model="activityForm.startTime" type="datetime-local" />
+                </label>
+                <label class="order-field">
+                  <span>结束时间</span>
+                  <input v-model="activityForm.endTime" type="datetime-local" />
+                </label>
+                <label class="order-field admin-select-field">
+                  <span>活动状态</span>
+                  <select v-model="activityForm.status">
+                    <option value="ENABLED">启用</option>
+                    <option value="DISABLED">停用</option>
+                  </select>
+                </label>
+              </div>
+
+              <button class="primary-btn wide-btn" @click="createActivity">创建活动</button>
+            </section>
+
+            <section class="content-panel admin-list-panel">
+              <div class="section-head">
+                <div>
+                  <p class="section-kicker">Activity List</p>
+                  <h3>活动管理</h3>
+                </div>
+              </div>
+
+              <div v-if="adminActivities.length === 0" class="empty-panel">当前没有活动。</div>
+
+              <div v-else class="admin-activity-list">
+                <article v-for="activity in adminActivities" :key="activity.id" class="admin-activity-card">
+                  <div class="admin-activity-top">
+                    <div>
+                      <h4>{{ activity.activityName }}</h4>
+                      <p>{{ activity.bankName }} · 满¥{{ formatAmount(activity.thresholdAmount) }}减¥{{ formatAmount(activity.discountAmount) }}</p>
+                    </div>
+                    <span class="card-badge" :class="statusClass(activity.status)">{{ formatOrderStatus(activity.status) }}</span>
+                  </div>
+                  <div class="admin-activity-grid">
+                    <div>
+                      <span>库存</span>
+                      <strong>{{ activity.remainStock }}/{{ activity.totalStock }}</strong>
+                    </div>
+                    <div>
+                      <span>限领</span>
+                      <strong>{{ activity.perUserLimit }} 次</strong>
+                    </div>
+                    <div>
+                      <span>开始</span>
+                      <strong>{{ formatTime(activity.startTime) }}</strong>
+                    </div>
+                    <div>
+                      <span>结束</span>
+                      <strong>{{ formatTime(activity.endTime) }}</strong>
+                    </div>
+                  </div>
+                  <div class="admin-activity-actions">
+                    <button class="subtle-btn strong" @click="toggleActivityStatus(activity)">
+                      {{ activity.status === 'ENABLED' ? '停用活动' : '启用活动' }}
+                    </button>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <section class="content-panel admin-list-panel">
+              <div class="section-head">
+                <div>
+                  <p class="section-kicker">Performance</p>
+                  <h3>活动效果</h3>
+                </div>
+              </div>
+
+              <div v-if="adminActivityStats.length === 0" class="empty-panel">暂无统计数据。</div>
+
+              <div v-else class="admin-stats-list">
+                <article v-for="item in adminActivityStats" :key="item.activityId" class="admin-stat-row">
+                  <div class="admin-stat-head">
+                    <div>
+                      <h4>{{ item.activityName }}</h4>
+                      <p>{{ item.bankName }} · {{ formatOrderStatus(item.status) }}</p>
+                    </div>
+                    <span class="card-badge warm">使用率 {{ formatPercent(item.useRate) }}</span>
+                  </div>
+                  <div class="admin-activity-grid">
+                    <div>
+                      <span>领取数</span>
+                      <strong>{{ item.receivedCount }}</strong>
+                    </div>
+                    <div>
+                      <span>支付数</span>
+                      <strong>{{ item.paidCount }}</strong>
+                    </div>
+                    <div>
+                      <span>退款数</span>
+                      <strong>{{ item.refundedCount }}</strong>
+                    </div>
+                    <div>
+                      <span>领取率</span>
+                      <strong>{{ formatPercent(item.receiveRate) }}</strong>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </section>
+          </section>
+
+          <section v-else-if="currentPage === 'activities'" class="page-view activities-page">
+            <article class="hero-banner">
+              <p class="hero-tag">银行支付优惠</p>
+              <h3>先领立减金，再去订单页支付</h3>
+              <p>活动页只负责领券。真正选择哪一张券，放到订单页的支付步骤里完成。</p>
+              <div class="hero-metrics">
+                <div>
+                  <span>活动</span>
+                  <strong>{{ campaigns.length }}</strong>
+                </div>
+                <div>
+                  <span>可用券</span>
+                  <strong>{{ availableCoupons.length }}</strong>
+                </div>
+                <div>
+                  <span>订单</span>
+                  <strong>{{ currentUserOrders.length }}</strong>
+                </div>
+              </div>
+            </article>
+
+            <div class="quick-jump-row">
+              <button class="quick-jump-card" @click="switchPage('wallet')">
+                <span>我的立减金</span>
+                <strong>{{ availableCoupons.length }} 张可用</strong>
+              </button>
+              <button class="quick-jump-card accent" @click="switchPage('orders')">
+                <span>订单界面</span>
+                <strong>去下单支付</strong>
               </button>
             </div>
-          </div>
 
-          <div class="signal-grid">
-            <article class="signal-card">
-              <span>活动数</span>
-              <strong>{{ campaigns.length }}</strong>
-            </article>
-            <article class="signal-card">
-              <span>可用券</span>
-              <strong>{{ availableCoupons.length }}</strong>
-            </article>
-            <article class="signal-card">
-              <span>历史券</span>
-              <strong>{{ historyCoupons.length }}</strong>
-            </article>
-            <article class="signal-card">
-              <span>最近订单</span>
-              <strong>{{ currentOrder ? formatOrderStatus(currentOrder.status) : '未创建' }}</strong>
-            </article>
-          </div>
-        </section>
-
-        <main class="folio-grid">
-          <section class="panel panel-featured">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Campaign Hall</p>
-                <h2>可领取活动</h2>
-              </div>
-              <button class="text-action" @click="safeRun(loadCampaigns, '活动刷新失败')">刷新活动</button>
-            </div>
-
-            <div v-if="campaigns.length === 0" class="empty-state">暂无活动，请先初始化后端数据。</div>
-
-            <div v-else class="campaign-grid">
-              <article
-                v-for="campaign in campaigns"
-                :key="campaign.id"
-                class="campaign-card"
-                :class="{ selected: selectedCampaign?.id === campaign.id }"
-                @click="selectCampaign(campaign)"
-              >
-                <div class="campaign-chip-row">
-                  <span class="campaign-chip bank">{{ campaign.bankName }}</span>
-                  <span class="campaign-chip status">{{ formatReceiveStatus(campaign.receiveStatus) }}</span>
+            <section class="content-panel">
+              <div class="section-head">
+                <div>
+                  <p class="section-kicker">活动界面</p>
+                  <h3>可领取活动</h3>
                 </div>
-
-                <div class="campaign-price">
-                  <small>立减</small>
-                  <strong>{{ formatAmount(campaign.discountAmount) }}</strong>
-                </div>
-
-                <h3>{{ campaign.activityName }}</h3>
-                <p class="campaign-rule">订单满 {{ formatAmount(campaign.thresholdAmount) }} 可用</p>
-
-                <div class="campaign-meta">
-                  <span>库存 {{ campaign.remainStock }}/{{ campaign.totalStock }}</span>
-                  <span>每人限领 {{ campaign.perUserLimit }}</span>
-                </div>
-
-                <p class="campaign-time">{{ formatTime(campaign.startTime) }} 至 {{ formatTime(campaign.endTime) }}</p>
-
-                <button class="card-action">查看并领取</button>
-              </article>
-            </div>
-          </section>
-
-          <section class="panel panel-detail" v-if="selectedCampaign">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Selected Campaign</p>
-                <h2>{{ selectedCampaign.activityName }}</h2>
               </div>
-              <button class="text-action" @click="receiveCoupon(selectedCampaign.id)">立即领取</button>
-            </div>
 
-            <div class="detail-highlight">
-              <div class="detail-big-number">
-                <span>立减</span>
-                <strong>{{ formatAmount(selectedCampaign.discountAmount) }}</strong>
-              </div>
-              <div class="detail-terms">
-                <p>所属银行：{{ selectedCampaign.bankName }}</p>
-                <p>使用门槛：满 {{ formatAmount(selectedCampaign.thresholdAmount) }}</p>
-                <p>有效期：{{ formatTime(selectedCampaign.startTime) }} 至 {{ formatTime(selectedCampaign.endTime) }}</p>
-              </div>
-            </div>
+              <div v-if="campaigns.length === 0" class="empty-panel">暂无可领取活动。</div>
 
-            <ul class="rule-list">
-              <li>领取时校验活动状态、有效期、库存和每人限领次数。</li>
-              <li>下单时仅可选择一张券，并且支付银行必须与活动所属银行一致。</li>
-              <li>支付成功后券状态变为已使用，退款后按是否过期决定返券或归档。</li>
-            </ul>
-          </section>
-
-          <section class="panel panel-wallet">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Wallet</p>
-                <h2>我的立减金</h2>
-              </div>
-              <button class="text-action" @click="refreshCouponData">刷新券包</button>
-            </div>
-
-            <div v-if="availableCoupons.length === 0" class="empty-state">当前用户暂无可用券。</div>
-
-            <div v-else class="coupon-list">
-              <article
-                v-for="coupon in availableCoupons"
-                :key="coupon.couponId"
-                class="coupon-card"
-                :class="{ active: selectedCoupon?.couponId === coupon.couponId }"
-              >
-                <div class="coupon-side">
-                  <small>¥</small>
-                  <strong>{{ formatAmount(coupon.discountAmount) }}</strong>
-                </div>
-                <div class="coupon-main">
-                  <div class="coupon-main-top">
-                    <div>
-                      <h3>{{ coupon.activityName }}</h3>
-                      <p>{{ coupon.bankName }} · 满 {{ formatAmount(coupon.thresholdAmount) }} 可用</p>
+              <div v-else class="campaign-list">
+                <article v-for="campaign in campaigns" :key="campaign.id" class="campaign-card">
+                  <div class="campaign-card-side">
+                    <span>¥{{ formatAmount(campaign.discountAmount) }}</span>
+                    <small>满 {{ formatAmount(campaign.thresholdAmount) }}</small>
+                  </div>
+                  <div class="campaign-card-main">
+                    <div class="campaign-card-head">
+                      <div>
+                        <h4>{{ campaign.activityName }}</h4>
+                        <p>{{ campaign.bankName }}</p>
+                      </div>
+                      <span class="card-badge warm">{{ formatReceiveStatus(campaign.receiveStatus) }}</span>
                     </div>
-                    <span class="coupon-status">{{ formatDiscountStatus(coupon.status) }}</span>
+                    <div class="campaign-meta">
+                      <span>库存 {{ campaign.remainStock }}/{{ campaign.totalStock }}</span>
+                      <span>限领 {{ campaign.perUserLimit }} 次</span>
+                    </div>
+                    <div class="campaign-foot">
+                      <span class="campaign-deadline">{{ formatTime(campaign.endTime) }} 截止</span>
+                      <button
+                        class="primary-btn campaign-action"
+                        :disabled="campaign.receiveStatus !== 'CAN_RECEIVE'"
+                        @click.stop="claimCampaign(campaign)"
+                      >
+                        {{ campaign.receiveStatus === 'CAN_RECEIVE' ? '领取' : formatReceiveStatus(campaign.receiveStatus) }}
+                      </button>
+                    </div>
                   </div>
-                  <div class="coupon-main-foot">
-                    <span>券号 {{ coupon.couponId }}</span>
-                    <span>到期 {{ formatTime(coupon.expireTime) }}</span>
-                  </div>
+                </article>
+              </div>
+            </section>
+          </section>
+
+          <section v-else-if="currentPage === 'wallet'" class="page-view wallet-page">
+            <div class="wallet-switcher">
+              <button class="wallet-switch" :class="{ active: walletTab === 'available' }" @click="walletTab = 'available'">
+                可使用
+              </button>
+              <button class="wallet-switch" :class="{ active: walletTab === 'history' }" @click="walletTab = 'history'">
+                历史优惠券
+              </button>
+            </div>
+
+            <div v-if="walletDisplayList.length === 0" class="empty-panel wallet-empty">
+              {{ walletTab === 'available' ? '当前没有可用立减金。' : '当前没有历史优惠券。' }}
+            </div>
+
+            <div v-else class="wallet-ticket-list">
+              <article
+                v-for="coupon in walletDisplayList"
+                :key="`${coupon.couponId}-${coupon.status}`"
+                class="wallet-ticket"
+                :class="statusClass(coupon.status)"
+              >
+                <div class="wallet-ticket-bank">
+                  <div class="bank-mark" :class="bankTone(coupon.bankName)">{{ bankInitial(coupon.bankName) }}</div>
+                  <span>{{ bankLabel(coupon.bankName) }}</span>
                 </div>
-                <button class="coupon-use" @click="pickCoupon(coupon)">用于下单</button>
+
+                <div class="wallet-ticket-body">
+                  <div class="wallet-amount-block">
+                    <strong>¥{{ compactAmount(coupon.discountAmount) }}</strong>
+                    <span>银行立减金</span>
+                  </div>
+
+                  <div class="wallet-info-block">
+                    <h4>满¥{{ formatAmount(coupon.thresholdAmount) }}可用</h4>
+                    <p>{{ walletTab === 'available' ? '有效期至 ' : '原有效期至 ' }}{{ formatWalletExpire(coupon.expireTime) }}</p>
+                    <small>{{ formatDiscountStatus(coupon.status) }}</small>
+                  </div>
+
+                  <button
+                    v-if="walletTab === 'available'"
+                    class="wallet-use-btn"
+                    @click="openOrderWithCoupon(coupon)"
+                  >
+                    使用
+                  </button>
+                  <span v-else class="history-badge" :class="statusClass(coupon.status)">{{ formatDiscountStatus(coupon.status) }}</span>
+                </div>
               </article>
             </div>
           </section>
 
-          <section class="panel panel-order">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Order Studio</p>
-                <h2>下单与支付</h2>
-              </div>
-            </div>
+          <section v-else class="page-view orders-page">
+            <template v-if="orderStage === 'draft'">
+              <article class="content-panel order-entry-card">
+                <div class="section-head">
+                  <div>
+                    <p class="section-kicker">订单界面</p>
+                    <h3>确认订单</h3>
+                  </div>
+                </div>
 
-            <div class="studio-grid">
-              <div class="studio-form">
-                <label>
-                  <span>券 ID</span>
-                  <input v-model="orderForm.couponId" placeholder="可为空，不用券时直接下单" />
-                </label>
-                <label>
+                <p class="order-tip">先确认订单金额，再进入支付页选择立减金和银行卡。</p>
+
+                <label class="order-field">
                   <span>订单金额</span>
-                  <input v-model="orderForm.originAmount" placeholder="例如 20.00" />
+                  <input v-model="orderDraft.originAmount" type="number" min="0.01" step="0.01" placeholder="例如 20.01" />
                 </label>
-                <label>
-                  <span>支付银行</span>
-                  <input v-model="orderForm.payBankName" placeholder="例如 招商银行" />
-                </label>
-                <button class="primary-btn" @click="submitOrder">创建订单</button>
-              </div>
 
-              <div class="studio-preview">
-                <div v-if="!selectedCoupon" class="empty-preview">
-                  选中一张可用券后，系统会自动填充券 ID、建议订单金额和支付银行。
-                </div>
-                <template v-else>
-                  <p class="preview-label">当前选券</p>
-                  <h3>{{ selectedCoupon.activityName }}</h3>
-                  <div class="preview-grid">
-                    <div>
-                      <span>券 ID</span>
-                      <strong>{{ selectedCoupon.couponId }}</strong>
-                    </div>
-                    <div>
-                      <span>银行</span>
-                      <strong>{{ selectedCoupon.bankName }}</strong>
-                    </div>
-                    <div>
-                      <span>优惠</span>
-                      <strong>¥{{ formatAmount(selectedCoupon.discountAmount) }}</strong>
-                    </div>
-                    <div>
-                      <span>门槛</span>
-                      <strong>¥{{ formatAmount(selectedCoupon.thresholdAmount) }}</strong>
-                    </div>
+                <div class="order-draft-info">
+                  <div>
+                    <span>当前用户</span>
+                    <strong>{{ currentUserId }}</strong>
                   </div>
-                </template>
-              </div>
-            </div>
-
-            <div v-if="currentOrder" class="order-card">
-              <div class="order-card-head">
-                <div>
-                  <p class="preview-label">当前订单</p>
-                  <h3>{{ currentOrder.orderNo }}</h3>
+                  <div>
+                    <span>可匹配券</span>
+                    <strong>{{ eligibleCoupons.length }} 张</strong>
+                  </div>
+                  <div>
+                    <span>已选券</span>
+                    <strong>{{ selectedPaymentCoupon ? '1 张' : '未选择' }}</strong>
+                  </div>
                 </div>
-                <span class="order-badge" :class="statusClass(currentOrder.status)">{{ formatOrderStatus(currentOrder.status) }}</span>
-              </div>
 
-              <div class="order-data-grid">
-                <div>
-                  <span>原金额</span>
-                  <strong>¥{{ formatAmount(currentOrder.originAmount) }}</strong>
-                </div>
-                <div>
-                  <span>优惠金额</span>
-                  <strong>¥{{ formatAmount(currentOrder.discountAmount) }}</strong>
-                </div>
-                <div>
-                  <span>实付金额</span>
-                  <strong>¥{{ formatAmount(currentOrder.payAmount) }}</strong>
-                </div>
-                <div>
-                  <span>支付银行</span>
-                  <strong>{{ currentOrder.payBankName || '未使用券' }}</strong>
-                </div>
-              </div>
+                <button class="primary-btn wide-btn" @click="goToPayment">去支付</button>
+              </article>
 
-              <div class="order-actions">
-                <button class="primary-btn" :disabled="currentOrder.status !== 'PENDING_PAY'" @click="payOrder(currentOrder.orderNo)">
-                  模拟支付成功
-                </button>
-                <button class="secondary-btn" :disabled="currentOrder.status !== 'PAID'" @click="refundOrder(currentOrder.orderNo)">
-                  模拟退款成功
-                </button>
-                <button class="ghost-btn" @click="refreshOrder(currentOrder.orderNo)">刷新订单</button>
-              </div>
-            </div>
-          </section>
-
-          <section class="panel panel-history">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">History</p>
-                <h2>历史优惠券</h2>
-              </div>
-              <button class="text-action" @click="safeRun(loadHistoryCoupons, '历史优惠券刷新失败')">刷新历史</button>
-            </div>
-
-            <div v-if="historyCoupons.length === 0" class="empty-state">暂无历史优惠券。</div>
-
-            <div v-else class="history-coupon-list">
-              <article v-for="coupon in historyCoupons" :key="`${coupon.couponId}-${coupon.status}`" class="history-coupon">
-                <div>
-                  <h3>{{ coupon.activityName }}</h3>
-                  <p>{{ coupon.bankName }} · 满 {{ formatAmount(coupon.thresholdAmount) }}</p>
+              <article class="content-panel order-list-card">
+                <div class="section-head">
+                  <div>
+                    <p class="section-kicker">订单记录</p>
+                    <h3>当前用户订单</h3>
+                  </div>
                 </div>
-                <div class="history-coupon-meta">
-                  <strong>¥{{ formatAmount(coupon.discountAmount) }}</strong>
-                  <span>{{ formatDiscountStatus(coupon.status) }}</span>
+
+                <div v-if="currentUserOrders.length === 0" class="empty-panel">当前用户暂无订单。</div>
+
+                <div v-else class="order-record-list">
+                  <article v-for="order in currentUserOrders" :key="order.orderNo" class="order-record-item">
+                    <div class="order-record-top">
+                      <div>
+                        <strong>{{ order.orderNo }}</strong>
+                        <p>{{ formatTime(order.updatedAt || order.createdAt) }}</p>
+                      </div>
+                      <span class="card-badge" :class="statusClass(order.status)">{{ formatOrderStatus(order.status) }}</span>
+                    </div>
+
+                    <div class="order-record-grid">
+                      <div>
+                        <span>原金额</span>
+                        <strong>¥{{ formatAmount(order.originAmount) }}</strong>
+                      </div>
+                      <div>
+                        <span>实付</span>
+                        <strong>¥{{ formatAmount(order.payAmount) }}</strong>
+                      </div>
+                      <div>
+                        <span>优惠</span>
+                        <strong>¥{{ formatAmount(order.discountAmount) }}</strong>
+                      </div>
+                      <div>
+                        <span>银行</span>
+                        <strong>{{ order.payBankName || order.bankName || '-' }}</strong>
+                      </div>
+                    </div>
+
+                    <div class="order-record-actions">
+                      <button class="subtle-btn" @click="refreshOrder(order.orderNo)">刷新</button>
+                      <button v-if="order.status === 'PENDING_PAY'" class="subtle-btn strong" @click="continuePay(order)">继续支付</button>
+                      <button v-if="order.status === 'PAID'" class="subtle-btn danger" @click="openRefundDialog(order)">退款</button>
+                    </div>
+                  </article>
                 </div>
               </article>
-            </div>
-          </section>
+            </template>
 
-          <section class="panel panel-ledger">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Ledger</p>
-                <h2>订单流水</h2>
-              </div>
-              <button class="text-action" @click="safeRun(loadOrders, '订单刷新失败')">刷新订单</button>
-            </div>
-
-            <div v-if="sortedOrders.length === 0" class="empty-state">暂无订单流水。</div>
-
-            <div v-else class="ledger-list">
-              <article
-                v-for="order in sortedOrders"
-                :key="order.orderNo"
-                class="ledger-item"
-                :class="{ selected: currentOrder?.orderNo === order.orderNo }"
-                @click="currentOrder = order"
-              >
-                <div class="ledger-main">
+            <template v-else>
+              <article class="content-panel payment-card">
+                <div class="section-head">
                   <div>
-                    <p class="preview-label">订单号</p>
-                    <h3>{{ order.orderNo }}</h3>
+                    <p class="section-kicker">支付步骤</p>
+                    <h3>选择立减金和银行卡</h3>
                   </div>
-                  <span class="order-badge" :class="statusClass(order.status)">{{ formatOrderStatus(order.status) }}</span>
                 </div>
-                <div class="ledger-grid">
+
+                <div class="pay-summary-box">
                   <div>
-                    <span>用户</span>
-                    <strong>{{ order.userId }}</strong>
+                    <span>订单金额</span>
+                    <strong>¥{{ formatAmount(paymentSummary.originAmount) }}</strong>
                   </div>
                   <div>
-                    <span>券 ID</span>
-                    <strong>{{ order.couponId || '-' }}</strong>
+                    <span>优惠金额</span>
+                    <strong>¥{{ formatAmount(paymentSummary.discountAmount) }}</strong>
                   </div>
                   <div>
-                    <span>实付金额</span>
-                    <strong>¥{{ formatAmount(order.payAmount) }}</strong>
+                    <span>应付金额</span>
+                    <strong>¥{{ formatAmount(paymentSummary.payAmount) }}</strong>
                   </div>
-                  <div>
-                    <span>更新时间</span>
-                    <strong>{{ formatTime(order.updatedAt || order.createdAt) }}</strong>
+                </div>
+
+                <section class="pay-section-block">
+                  <div class="pay-section-head">
+                    <h4>立减金</h4>
+                    <button v-if="!activeOrder" class="subtle-link" @click="clearCouponSelection">不使用</button>
                   </div>
+
+                  <div v-if="activeOrder" class="hint-box">当前订单已经创建，本次支付方案已固定。</div>
+                  <div v-else-if="eligibleCoupons.length === 0" class="hint-box">当前金额没有满足门槛的可用立减金。</div>
+                  <div v-else class="pay-coupon-list">
+                    <button
+                      v-for="coupon in eligibleCoupons"
+                      :key="coupon.couponId"
+                      class="pay-coupon-item"
+                      :class="{ active: selectedPaymentCoupon?.couponId === coupon.couponId }"
+                      @click="pickCoupon(coupon)"
+                    >
+                      <div>
+                        <strong>{{ coupon.activityName }}</strong>
+                        <p>{{ coupon.bankName }} · 满¥{{ formatAmount(coupon.thresholdAmount) }}可用</p>
+                      </div>
+                      <span>¥{{ compactAmount(coupon.discountAmount) }}</span>
+                    </button>
+                  </div>
+                </section>
+
+                <section class="pay-section-block">
+                  <div class="pay-section-head">
+                    <h4>银行卡</h4>
+                  </div>
+                  <div class="bank-card-list">
+                    <button
+                      v-for="card in bankCards"
+                      :key="card.id"
+                      class="bank-card-item"
+                      :class="{ active: selectedBankCard?.id === card.id, mismatch: paymentCouponBankName && card.bankName !== paymentCouponBankName }"
+                      :style="{ '--card-start': card.start, '--card-end': card.end }"
+                      @click="pickBankCard(card)"
+                    >
+                      <strong>{{ card.bankName }}</strong>
+                      <p>{{ card.cardType }} · 尾号 {{ card.tailNo }}</p>
+                    </button>
+                  </div>
+                </section>
+
+                <div class="payment-actions">
+                  <button class="subtle-btn" @click="backToOrderDraft">返回订单</button>
+                  <button class="primary-btn" @click="submitForPayment">{{ activeOrder ? '确认支付' : '创建订单并支付' }}</button>
                 </div>
               </article>
-            </div>
+            </template>
           </section>
         </main>
-      </template>
 
-      <template v-else>
-        <section class="admin-hero">
-          <div>
-            <p class="eyebrow dark">Admin Console</p>
-            <h1>活动管理台</h1>
-            <p class="admin-hero-desc">
-              面向内部演示人员，集中完成活动创建、活动查看、领取记录与使用记录核对。
-            </p>
-          </div>
-          <button class="primary-btn compact" @click="refreshAdminDashboard">刷新管理数据</button>
-        </section>
+        <nav v-if="appMode === 'user'" class="bottom-nav">
+          <button
+            v-for="tab in viewTabs"
+            :key="tab.key"
+            class="bottom-nav-item"
+            :class="{ active: currentPage === tab.key }"
+            @click="switchPage(tab.key)"
+          >
+            <span>{{ tab.icon }}</span>
+            <strong>{{ tab.label }}</strong>
+          </button>
+        </nav>
 
-        <main class="admin-grid">
-          <section class="panel admin-create-panel">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Create Activity</p>
-                <h2>新建活动</h2>
-              </div>
-            </div>
-
-            <div class="admin-form-grid">
-              <label>
-                <span>活动名称</span>
-                <input v-model="activityForm.activityName" placeholder="例如 满10.01减10" />
-              </label>
-              <label>
-                <span>所属银行</span>
-                <input v-model="activityForm.bankName" placeholder="例如 招商银行" />
-              </label>
-              <label>
-                <span>优惠金额</span>
-                <input v-model="activityForm.discountAmount" placeholder="10.00" />
-              </label>
-              <label>
-                <span>使用门槛</span>
-                <input v-model="activityForm.thresholdAmount" placeholder="10.01" />
-              </label>
-              <label>
-                <span>总库存</span>
-                <input v-model="activityForm.totalStock" placeholder="100" />
-              </label>
-              <label>
-                <span>每人限领次数</span>
-                <input v-model="activityForm.perUserLimit" placeholder="1" />
-              </label>
-              <label>
-                <span>开始时间</span>
-                <input v-model="activityForm.startTime" type="datetime-local" />
-              </label>
-              <label>
-                <span>结束时间</span>
-                <input v-model="activityForm.endTime" type="datetime-local" />
-              </label>
-            </div>
-
-            <div class="admin-form-actions">
-              <button class="primary-btn compact" @click="createActivity">创建活动</button>
-              <button class="ghost-btn" @click="resetActivityForm">重置表单</button>
-            </div>
-          </section>
-
-          <section class="panel admin-activity-panel">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Activity List</p>
-                <h2>活动列表</h2>
-              </div>
-              <button class="text-action" @click="safeRun(loadAdminActivities, '活动列表刷新失败')">刷新列表</button>
-            </div>
-
-            <div class="admin-filter-row">
-              <input v-model="adminFilters.activityName" placeholder="按活动名称过滤" />
-              <button class="ghost-btn" @click="safeRun(loadAdminActivities, '活动列表刷新失败')">查询</button>
-            </div>
-
-            <div v-if="adminActivities.length === 0" class="empty-state">暂无活动数据。</div>
-            <div v-else class="admin-table-list">
-              <article v-for="activity in adminActivities" :key="activity.id" class="admin-row-card">
-                <div class="admin-row-main">
-                  <div>
-                    <h3>{{ activity.activityName }}</h3>
-                    <p>{{ activity.bankName }} · 满 {{ formatAmount(activity.thresholdAmount) }} 减 {{ formatAmount(activity.discountAmount) }}</p>
-                  </div>
-                  <span class="order-badge" :class="statusClass(activity.status)">{{ activity.status }}</span>
-                </div>
-                <div class="admin-row-grid">
-                  <div>
-                    <span>库存</span>
-                    <strong>{{ activity.remainStock }}/{{ activity.totalStock }}</strong>
-                  </div>
-                  <div>
-                    <span>限领</span>
-                    <strong>{{ activity.perUserLimit }}</strong>
-                  </div>
-                  <div>
-                    <span>开始</span>
-                    <strong>{{ formatTime(activity.startTime) }}</strong>
-                  </div>
-                  <div>
-                    <span>结束</span>
-                    <strong>{{ formatTime(activity.endTime) }}</strong>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </section>
-
-          <section class="panel admin-record-panel">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Receive Records</p>
-                <h2>领取记录</h2>
-              </div>
-              <button class="text-action" @click="safeRun(loadReceiveRecords, '领取记录刷新失败')">刷新记录</button>
-            </div>
-
-            <div class="admin-filter-row two">
-              <input v-model="adminFilters.receiveActivityId" placeholder="活动 ID" />
-              <input v-model="adminFilters.receiveUserId" placeholder="用户 ID" />
-            </div>
-            <div class="admin-filter-actions">
-              <button class="ghost-btn" @click="safeRun(loadReceiveRecords, '领取记录刷新失败')">查询领取记录</button>
-            </div>
-
-            <div v-if="receiveRecords.length === 0" class="empty-state">暂无领取记录。</div>
-            <div v-else class="record-list">
-              <article v-for="record in receiveRecords" :key="record.couponId" class="record-card">
-                <div>
-                  <h3>{{ record.activityName }}</h3>
-                  <p>{{ record.userId }} · {{ record.bankName }}</p>
-                </div>
-                <div class="record-meta">
-                  <span>{{ formatDiscountStatus(record.status) }}</span>
-                  <strong>{{ formatTime(record.receivedAt) }}</strong>
-                </div>
-              </article>
-            </div>
-          </section>
-
-          <section class="panel admin-record-panel">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Use Records</p>
-                <h2>使用记录</h2>
-              </div>
-              <button class="text-action" @click="safeRun(loadUseRecords, '使用记录刷新失败')">刷新记录</button>
-            </div>
-
-            <div class="admin-filter-row three">
-              <input v-model="adminFilters.useActivityId" placeholder="活动 ID" />
-              <input v-model="adminFilters.useUserId" placeholder="用户 ID" />
-              <input v-model="adminFilters.useStatus" placeholder="状态，如 PAID" />
-            </div>
-            <div class="admin-filter-actions">
-              <button class="ghost-btn" @click="safeRun(loadUseRecords, '使用记录刷新失败')">查询使用记录</button>
-            </div>
-
-            <div v-if="useRecords.length === 0" class="empty-state">暂无使用记录。</div>
-            <div v-else class="record-list use-record-list">
-              <article v-for="record in useRecords" :key="record.orderNo" class="record-card use-record-card">
-                <div>
-                  <h3>{{ record.orderNo }}</h3>
-                  <p>{{ record.activityName }} · {{ record.userId }}</p>
-                </div>
-                <div class="record-amounts">
-                  <span>原价 ¥{{ formatAmount(record.originAmount) }}</span>
-                  <span>优惠 ¥{{ formatAmount(record.discountAmount) }}</span>
-                  <strong>实付 ¥{{ formatAmount(record.payAmount) }}</strong>
-                </div>
-              </article>
-            </div>
-          </section>
-        </main>
-      </template>
-
-      <transition name="toast-fade">
-        <p v-if="message.text" :class="['toast', message.type]">{{ message.text }}</p>
-      </transition>
-
-      <div v-if="loading" class="loading-overlay">
-        <div class="spinner"></div>
-        <span>系统处理中</span>
+        <div class="home-indicator"></div>
       </div>
+    </section>
+
+    <transition name="mask-fade">
+      <div v-if="refundVisible" class="overlay-mask" @click="closeRefundDialog"></div>
+    </transition>
+
+    <transition name="dialog-pop">
+      <div v-if="refundVisible" class="dialog-card">
+        <button class="dialog-close" @click="closeRefundDialog">×</button>
+        <p class="section-kicker">退款确认</p>
+        <h3>确认申请退款？</h3>
+        <div class="refund-box">
+          <div>
+            <span>订单号</span>
+            <strong>{{ refundTarget?.orderNo }}</strong>
+          </div>
+          <div>
+            <span>实付金额</span>
+            <strong>¥{{ formatAmount(refundTarget?.payAmount) }}</strong>
+          </div>
+          <div>
+            <span>优惠金额</span>
+            <strong>¥{{ formatAmount(refundTarget?.discountAmount) }}</strong>
+          </div>
+        </div>
+        <p class="dialog-copy">退款成功后，系统会根据券是否过期决定返券或归档。</p>
+        <button class="primary-btn wide-btn" @click="confirmRefund">确认退款</button>
+      </div>
+    </transition>
+
+    <transition name="toast-fade">
+      <p v-if="message.text" :class="['toast', message.type]">{{ message.text }}</p>
+    </transition>
+
+    <div v-if="loading" class="loading-overlay">
+      <div class="spinner"></div>
+      <span>处理中...</span>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { api } from './api'
 
-const workspaceMode = ref('user')
+const viewTabs = [
+  { key: 'activities', label: '活动', icon: '礼' },
+  { key: 'wallet', label: '立减金', icon: '券' },
+  { key: 'orders', label: '订单', icon: '单' },
+]
+
 const userCandidates = ['userA', 'userB', 'userC']
+const bankCards = [
+  { id: 'ccb', bankName: '建设银行', tailNo: '6688', cardType: '储蓄卡', start: '#1d4ed8', end: '#60a5fa' },
+  { id: 'cmb', bankName: '招商银行', tailNo: '1024', cardType: '储蓄卡', start: '#dc2626', end: '#fb7185' },
+  { id: 'abc', bankName: '农业银行', tailNo: '2233', cardType: '储蓄卡', start: '#15803d', end: '#4ade80' },
+  { id: 'icbc', bankName: '工商银行', tailNo: '8848', cardType: '信用卡', start: '#9f1239', end: '#fb7185' },
+  { id: 'boc', bankName: '中国银行', tailNo: '5566', cardType: '储蓄卡', start: '#0f766e', end: '#2dd4bf' },
+  { id: 'bcm', bankName: '交通银行', tailNo: '1122', cardType: '信用卡', start: '#ea580c', end: '#fdba74' },
+  { id: 'spdb', bankName: '浦发银行', tailNo: '3344', cardType: '储蓄卡', start: '#4338ca', end: '#818cf8' },
+]
+const bankOptions = ['建设银行', '招商银行', '农业银行', '工商银行', '中国银行', '交通银行', '浦发银行', '邮储银行', '中信银行']
+
+const appMode = ref('user')
+const currentPage = ref('activities')
 const currentUserId = ref(api.getUserId())
 const loading = ref(false)
+const walletTab = ref('available')
+const orderStage = ref('draft')
+const phoneContentRef = ref(null)
+const refundVisible = ref(false)
 
 const campaigns = ref([])
-const discounts = ref([])
+const myCoupons = ref([])
 const historyCoupons = ref([])
 const allOrders = ref([])
-const currentOrder = ref(null)
-const selectedCampaign = ref(null)
-const selectedCoupon = ref(null)
+const activeOrder = ref(null)
+const selectedPaymentCoupon = ref(null)
+const selectedBankCard = ref(null)
+const refundTarget = ref(null)
 
+const adminOverview = ref({
+  totalActivities: 0,
+  enabledActivities: 0,
+  ongoingActivities: 0,
+  totalStock: 0,
+  remainStock: 0,
+  receivedCoupons: 0,
+  paidOrders: 0,
+  refundedOrders: 0,
+  totalDiscountAmount: 0,
+  totalPayAmount: 0,
+})
 const adminActivities = ref([])
-const receiveRecords = ref([])
-const useRecords = ref([])
+const adminActivityStats = ref([])
 
-const orderForm = reactive({
-  couponId: '',
-  originAmount: '20.00',
-  payBankName: '',
+const orderDraft = reactive({
+  originAmount: '20.01',
 })
 
 const activityForm = reactive({
   activityName: '',
-  bankName: '',
+  bankName: '招商银行',
   discountAmount: '10.00',
   thresholdAmount: '10.01',
   totalStock: '100',
   perUserLimit: '1',
-  startTime: '2026-03-28T00:00',
+  startTime: '2026-03-29T00:00',
   endTime: '2026-12-31T23:59',
   status: 'ENABLED',
-})
-
-const adminFilters = reactive({
-  activityName: '',
-  receiveActivityId: '',
-  receiveUserId: '',
-  useActivityId: '',
-  useUserId: '',
-  useStatus: '',
 })
 
 const message = reactive({
@@ -605,36 +646,69 @@ const message = reactive({
   type: 'success',
 })
 
-const availableCoupons = computed(() => discounts.value.filter((item) => item.status === 'UNUSED'))
-const sortedOrders = computed(() => {
-  return [...allOrders.value].sort((a, b) => {
-    const timeA = new Date(a.updatedAt || a.createdAt || 0).getTime()
-    const timeB = new Date(b.updatedAt || b.createdAt || 0).getTime()
-    return timeB - timeA
-  })
-})
-
-const discountStatusTextMap = {
+const discountStatusMap = {
   UNUSED: '待使用',
   USED: '已使用',
   EXPIRED: '已过期',
 }
 
-const orderStatusTextMap = {
+const orderStatusMap = {
   PENDING_PAY: '待支付',
   PAID: '已支付',
   REFUNDED: '已退款',
   CANCELED: '已取消',
+  ENABLED: '启用',
+  DISABLED: '停用',
 }
 
-const receiveStatusTextMap = {
+const receiveStatusMap = {
   CAN_RECEIVE: '可领取',
   OUT_OF_STOCK: '已领完',
-  OVER_LIMIT: '超限领',
+  OVER_LIMIT: '已达限领',
   NOT_STARTED: '未开始',
   ENDED: '已结束',
   DISABLED: '已停用',
 }
+
+const availableCoupons = computed(() => myCoupons.value.filter((coupon) => coupon.status === 'UNUSED'))
+const currentUserOrders = computed(() => {
+  return [...allOrders.value]
+    .filter((order) => order.userId === currentUserId.value)
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime())
+})
+const walletDisplayList = computed(() => (walletTab.value === 'available' ? availableCoupons.value : historyCoupons.value))
+const eligibleCoupons = computed(() => {
+  const amount = Number(orderDraft.originAmount || 0)
+  return availableCoupons.value.filter((coupon) => amount >= Number(coupon.thresholdAmount || 0))
+})
+const paymentCouponBankName = computed(() => {
+  if (activeOrder.value?.couponId) return activeOrder.value.payBankName || activeOrder.value.bankName || ''
+  return selectedPaymentCoupon.value?.bankName || ''
+})
+const paymentSummary = computed(() => {
+  if (activeOrder.value) {
+    return {
+      originAmount: Number(activeOrder.value.originAmount || 0),
+      discountAmount: Number(activeOrder.value.discountAmount || 0),
+      payAmount: Number(activeOrder.value.payAmount || 0),
+    }
+  }
+
+  const originAmount = Number(orderDraft.originAmount || 0)
+  const discountAmount = selectedPaymentCoupon.value ? Number(selectedPaymentCoupon.value.discountAmount || 0) : 0
+  return {
+    originAmount,
+    discountAmount,
+    payAmount: Math.max(originAmount - discountAmount, 0),
+  }
+})
+const canGoBack = computed(() => appMode.value === 'user' && currentPage.value === 'orders' && orderStage.value === 'payment')
+const pageTitle = computed(() => {
+  if (appMode.value === 'admin') return '管理台'
+  if (currentPage.value === 'wallet') return '优惠券'
+  if (currentPage.value === 'orders') return orderStage.value === 'payment' ? '支付' : '订单'
+  return '活动'
+})
 
 function showMessage(text, type = 'success') {
   message.text = text
@@ -642,38 +716,91 @@ function showMessage(text, type = 'success') {
   window.clearTimeout(showMessage.timer)
   showMessage.timer = window.setTimeout(() => {
     message.text = ''
-  }, 2600)
+  }, 2200)
 }
 
 function formatAmount(value) {
-  if (value === null || value === undefined || value === '') return '0.00'
-  const amount = Number(value)
-  return Number.isNaN(amount) ? String(value) : amount.toFixed(2)
+  const amount = Number(value || 0)
+  return Number.isNaN(amount) ? '0.00' : amount.toFixed(2)
 }
+
+function compactAmount(value) {
+  const amount = Number(value || 0)
+  if (Number.isNaN(amount)) return '0'
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2)
+}
+
+function formatPercent(value) {
+  const amount = Number(value || 0)
+  return `${Number.isNaN(amount) ? '0.00' : amount.toFixed(2)}%`
+}
+
+
 
 function formatTime(value) {
   if (!value) return '-'
   return String(value).replace('T', ' ')
 }
 
+function formatWalletExpire(value) {
+  return formatTime(value)
+}
+
 function formatDiscountStatus(status) {
-  return discountStatusTextMap[status] || status
+  return discountStatusMap[status] || status || '-'
 }
 
 function formatOrderStatus(status) {
-  return orderStatusTextMap[status] || status
+  return orderStatusMap[status] || status || '-'
 }
 
 function formatReceiveStatus(status) {
-  return receiveStatusTextMap[status] || '可领取'
+  return receiveStatusMap[status] || '可领取'
 }
 
 function statusClass(status) {
   return String(status || '').toLowerCase()
 }
 
+function bankTone(bankName) {
+  if (bankName?.includes('建设')) return 'tone-blue'
+  if (bankName?.includes('工商')) return 'tone-red'
+  if (bankName?.includes('农业')) return 'tone-green'
+  if (bankName?.includes('招商')) return 'tone-red'
+  return 'tone-orange'
+}
+
+function bankInitial(bankName) {
+  return String(bankName || '银').slice(0, 1)
+}
+
+function bankLabel(bankName) {
+  return `${bankName}储蓄卡`
+}
+
+function resetActivityForm() {
+  activityForm.activityName = ''
+  activityForm.bankName = '招商银行'
+  activityForm.discountAmount = '10.00'
+  activityForm.thresholdAmount = '10.01'
+  activityForm.totalStock = '100'
+  activityForm.perUserLimit = '1'
+  activityForm.startTime = '2026-03-29T00:00'
+  activityForm.endTime = '2026-12-31T23:59'
+  activityForm.status = 'ENABLED'
+}
+
 function normalizeDateTime(value) {
   return value ? `${value}:00` : null
+}
+
+function findMatchingCard(bankName) {
+  return bankCards.find((card) => card.bankName === bankName) || bankCards[0]
+}
+
+async function scrollPhoneContentToTop() {
+  await nextTick()
+  phoneContentRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 async function withLoading(task) {
@@ -685,110 +812,187 @@ async function withLoading(task) {
   }
 }
 
-async function safeRun(task, errorPrefix) {
+async function safeRun(task, fallbackMessage) {
   try {
     await task()
   } catch (error) {
-    showMessage(`${errorPrefix}：${error.message}`, 'error')
+    showMessage(error?.message || fallbackMessage, 'error')
   }
 }
 
 async function loadCampaigns() {
   campaigns.value = await api.getCampaigns()
-  if (!selectedCampaign.value && campaigns.value.length) {
-    selectedCampaign.value = campaigns.value[0]
-  }
-  if (selectedCampaign.value) {
-    const latest = campaigns.value.find((item) => item.id === selectedCampaign.value.id)
-    if (latest) {
-      selectedCampaign.value = latest
-    }
-  }
 }
 
-async function loadMyDiscounts() {
-  discounts.value = await api.getMyDiscounts()
-  if (selectedCoupon.value) {
-    const latest = discounts.value.find((item) => item.couponId === selectedCoupon.value.couponId)
-    selectedCoupon.value = latest || null
-  }
-}
-
-async function loadHistoryCoupons() {
+async function loadCoupons() {
+  myCoupons.value = await api.getMyDiscounts()
   historyCoupons.value = await api.getHistoryCoupons()
+  if (selectedPaymentCoupon.value) {
+    selectedPaymentCoupon.value = myCoupons.value.find((coupon) => coupon.couponId === selectedPaymentCoupon.value.couponId) || null
+  }
 }
 
 async function loadOrders() {
   allOrders.value = await api.listOrders()
-  if (currentOrder.value?.orderNo) {
-    const latest = allOrders.value.find((item) => item.orderNo === currentOrder.value.orderNo)
-    if (latest) {
-      currentOrder.value = latest
-    }
+  if (activeOrder.value?.orderNo) {
+    activeOrder.value = allOrders.value.find((order) => order.orderNo === activeOrder.value.orderNo) || null
   }
 }
 
+async function loadAdminOverview() {
+  adminOverview.value = await api.getAdminOverview()
+}
+
 async function loadAdminActivities() {
-  adminActivities.value = await api.getAdminActivities({ activityName: adminFilters.activityName || null })
+  adminActivities.value = await api.getAdminActivities()
 }
 
-async function loadReceiveRecords() {
-  receiveRecords.value = await api.getReceiveRecords({
-    activityId: adminFilters.receiveActivityId || null,
-    userId: adminFilters.receiveUserId || null,
-  })
+async function loadAdminActivityStats() {
+  adminActivityStats.value = await api.getAdminActivityStats()
 }
 
-async function loadUseRecords() {
-  useRecords.value = await api.getUseRecords({
-    activityId: adminFilters.useActivityId || null,
-    userId: adminFilters.useUserId || null,
-    status: adminFilters.useStatus || null,
-  })
-}
 
-async function refreshCouponData() {
+async function refreshAll() {
   await safeRun(async () => {
-    await Promise.all([loadMyDiscounts(), loadHistoryCoupons()])
-    showMessage('券包已刷新')
-  }, '券包刷新失败')
+    await withLoading(async () => {
+      await Promise.all([loadCampaigns(), loadCoupons(), loadOrders()])
+    })
+  }, '刷新失败')
 }
 
-async function refreshAdminDashboard() {
+async function refreshAdminData() {
   await safeRun(async () => {
-    await Promise.all([loadAdminActivities(), loadReceiveRecords(), loadUseRecords()])
-    showMessage('管理端数据已刷新')
-  }, '管理端刷新失败')
+    await withLoading(async () => {
+      await Promise.all([loadAdminOverview(), loadAdminActivities(), loadAdminActivityStats()])
+    })
+  }, '管理数据刷新失败')
 }
 
-function selectCampaign(campaign) {
-  selectedCampaign.value = campaign
+async function handleRefresh() {
+  if (appMode.value === 'admin') {
+    await refreshAdminData()
+    return
+  }
+  await refreshAll()
+}
+
+async function switchMode(mode) {
+  if (appMode.value === mode) return
+  appMode.value = mode
+  await scrollPhoneContentToTop()
+  if (mode === 'admin') {
+    await refreshAdminData()
+    return
+  }
+  await refreshAll()
+}
+
+
+async function switchUser(userId) {
+  if (userId === currentUserId.value) return
+  await safeRun(async () => {
+    await withLoading(async () => {
+      api.setUserId(userId)
+      currentUserId.value = userId
+      walletTab.value = 'available'
+      orderStage.value = 'draft'
+      activeOrder.value = null
+      selectedPaymentCoupon.value = null
+      selectedBankCard.value = null
+      orderDraft.originAmount = '20.01'
+      await Promise.all([loadCampaigns(), loadCoupons(), loadOrders()])
+      await scrollPhoneContentToTop()
+      showMessage(`已切换到 ${userId}`)
+    })
+  }, '切换用户失败')
+}
+
+async function switchPage(page) {
+  currentPage.value = page
+  if (page !== 'orders' && orderStage.value === 'payment') {
+    orderStage.value = 'draft'
+    activeOrder.value = null
+  }
+  await scrollPhoneContentToTop()
 }
 
 function pickCoupon(coupon) {
-  selectedCoupon.value = coupon
-  orderForm.couponId = String(coupon.couponId)
-  orderForm.originAmount = formatAmount(coupon.thresholdAmount)
-  orderForm.payBankName = coupon.bankName
-  showMessage(`已选中券 ${coupon.couponId}`)
+  if (activeOrder.value) return
+  selectedPaymentCoupon.value = coupon
+  selectedBankCard.value = findMatchingCard(coupon.bankName)
 }
 
-function resetActivityForm() {
-  activityForm.activityName = ''
-  activityForm.bankName = ''
-  activityForm.discountAmount = '10.00'
-  activityForm.thresholdAmount = '10.01'
-  activityForm.totalStock = '100'
-  activityForm.perUserLimit = '1'
-  activityForm.startTime = '2026-03-28T00:00'
-  activityForm.endTime = '2026-12-31T23:59'
-  activityForm.status = 'ENABLED'
+function clearCouponSelection() {
+  if (activeOrder.value) return
+  selectedPaymentCoupon.value = null
+}
+
+function pickBankCard(card) {
+  selectedBankCard.value = card
+}
+
+async function openOrderWithCoupon(coupon) {
+  const threshold = Number(coupon.thresholdAmount || 0)
+  const draftAmount = Number(orderDraft.originAmount || 0)
+  if (draftAmount < threshold) {
+    orderDraft.originAmount = formatAmount(threshold)
+  }
+  selectedPaymentCoupon.value = coupon
+  selectedBankCard.value = findMatchingCard(coupon.bankName)
+  currentPage.value = 'orders'
+  orderStage.value = 'payment'
+  activeOrder.value = null
+  await scrollPhoneContentToTop()
+}
+
+async function goToPayment() {
+  const amount = Number(orderDraft.originAmount || 0)
+  if (!amount || amount <= 0) {
+    showMessage('请输入正确的订单金额', 'error')
+    return
+  }
+
+  if (selectedPaymentCoupon.value && amount < Number(selectedPaymentCoupon.value.thresholdAmount || 0)) {
+    selectedPaymentCoupon.value = null
+  }
+
+  if (selectedPaymentCoupon.value && !selectedBankCard.value) {
+    selectedBankCard.value = findMatchingCard(selectedPaymentCoupon.value.bankName)
+  }
+
+  orderStage.value = 'payment'
+  await scrollPhoneContentToTop()
+}
+
+async function continuePay(order) {
+  activeOrder.value = order
+  orderStage.value = 'payment'
+  currentPage.value = 'orders'
+  selectedPaymentCoupon.value = null
+  selectedBankCard.value = order.payBankName ? findMatchingCard(order.payBankName) : null
+  await scrollPhoneContentToTop()
+}
+
+async function backToOrderDraft() {
+  orderStage.value = 'draft'
+  activeOrder.value = null
+  await scrollPhoneContentToTop()
+}
+
+async function claimCampaign(campaign) {
+  await safeRun(async () => {
+    await withLoading(async () => {
+      const result = await api.receiveDiscount(campaign.id)
+      await Promise.all([loadCampaigns(), loadCoupons()])
+      showMessage(`领取成功，券号 ${result.couponId || result.discountId || ''}`)
+    })
+  }, '领取失败')
 }
 
 async function createActivity() {
   await safeRun(async () => {
     await withLoading(async () => {
-      const payload = {
+      await api.createActivity({
         activityName: activityForm.activityName,
         bankName: activityForm.bankName,
         discountAmount: Number(activityForm.discountAmount),
@@ -798,96 +1002,98 @@ async function createActivity() {
         startTime: normalizeDateTime(activityForm.startTime),
         endTime: normalizeDateTime(activityForm.endTime),
         status: activityForm.status,
-      }
-      await api.createActivity(payload)
-      showMessage('活动创建成功')
+      })
       resetActivityForm()
-      await loadAdminActivities()
+      await Promise.all([refreshAdminData(), loadCampaigns()])
+      showMessage('活动创建成功')
+      await scrollPhoneContentToTop()
     })
   }, '活动创建失败')
 }
 
-async function receiveCoupon(activityId) {
+async function toggleActivityStatus(activity) {
+  const nextStatus = activity.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
   await safeRun(async () => {
     await withLoading(async () => {
-      const data = await api.receiveDiscount(Number(activityId))
-      showMessage(`领取成功，券 ID：${data.couponId || data.discountId}`)
-      await Promise.all([loadCampaigns(), loadMyDiscounts(), loadHistoryCoupons()])
+      await api.updateActivityStatus(activity.id, { status: nextStatus })
+      await Promise.all([refreshAdminData(), loadCampaigns()])
+      showMessage(nextStatus === 'ENABLED' ? '活动已启用' : '活动已停用')
     })
-  }, '领取失败')
+  }, '活动状态更新失败')
 }
 
-async function switchUser(userId) {
-  await safeRun(async () => {
-    await withLoading(async () => {
-      api.setUserId(userId)
-      currentUserId.value = userId
-      selectedCoupon.value = null
-      currentOrder.value = null
-      orderForm.couponId = ''
-      orderForm.originAmount = '20.00'
-      orderForm.payBankName = ''
-      await Promise.all([loadCampaigns(), loadMyDiscounts(), loadHistoryCoupons(), loadOrders()])
-      showMessage(`已切换到 ${userId}`)
-    })
-  }, '切换用户失败')
-}
 
-async function switchWorkspace(mode) {
-  workspaceMode.value = mode
-  if (mode === 'admin') {
-    await refreshAdminDashboard()
+async function submitForPayment() {
+  if (selectedPaymentCoupon.value && !selectedBankCard.value) {
+    showMessage('请选择银行卡', 'error')
+    return
   }
-}
 
-async function submitOrder() {
+  if (selectedPaymentCoupon.value && selectedBankCard.value?.bankName !== selectedPaymentCoupon.value.bankName) {
+    showMessage('银行卡与立减金所属银行不一致', 'error')
+    return
+  }
+
   await safeRun(async () => {
     await withLoading(async () => {
-      const data = await api.submitOrder({
-        couponId: orderForm.couponId ? Number(orderForm.couponId) : null,
-        originAmount: Number(orderForm.originAmount),
-        payBankName: orderForm.payBankName || null,
-      })
-      currentOrder.value = data
-      showMessage(`下单成功，订单号：${data.orderNo}`)
-      await loadOrders()
-    })
-  }, '下单失败')
-}
+      let targetOrder = activeOrder.value
 
-async function payOrder(orderNo) {
-  await safeRun(async () => {
-    await withLoading(async () => {
-      currentOrder.value = await api.payOrder(orderNo)
+      if (!targetOrder) {
+        targetOrder = await api.submitOrder({
+          originAmount: Number(orderDraft.originAmount),
+          couponId: selectedPaymentCoupon.value?.couponId || null,
+          payBankName: selectedBankCard.value?.bankName || null,
+        })
+      }
+
+      await api.payOrder(targetOrder.orderNo)
+      orderStage.value = 'draft'
+      activeOrder.value = null
+      selectedPaymentCoupon.value = null
+      await Promise.all([loadCoupons(), loadOrders()])
       showMessage('支付成功')
-      await Promise.all([loadMyDiscounts(), loadHistoryCoupons(), loadOrders()])
+      await scrollPhoneContentToTop()
     })
   }, '支付失败')
 }
 
-async function refundOrder(orderNo) {
+function openRefundDialog(order) {
+  refundTarget.value = order
+  refundVisible.value = true
+}
+
+function closeRefundDialog() {
+  refundVisible.value = false
+  refundTarget.value = null
+}
+
+async function confirmRefund() {
+  if (!refundTarget.value) return
   await safeRun(async () => {
     await withLoading(async () => {
-      currentOrder.value = await api.refundOrder(orderNo)
+      await api.refundOrder(refundTarget.value.orderNo)
+      closeRefundDialog()
+      await Promise.all([loadCoupons(), loadOrders()])
       showMessage('退款成功')
-      await Promise.all([loadMyDiscounts(), loadHistoryCoupons(), loadOrders()])
     })
   }, '退款失败')
 }
 
+function handleBack() {
+  if (canGoBack.value) {
+    backToOrderDraft()
+  }
+}
+
 async function refreshOrder(orderNo) {
   await safeRun(async () => {
-    currentOrder.value = await api.getOrder(orderNo)
+    await api.getOrder(orderNo)
     await loadOrders()
     showMessage('订单状态已刷新')
   }, '查询订单失败')
 }
 
 onMounted(async () => {
-  await safeRun(async () => {
-    await withLoading(async () => {
-      await Promise.all([loadCampaigns(), loadMyDiscounts(), loadHistoryCoupons(), loadOrders()])
-    })
-  }, '初始化失败')
+  await refreshAll()
 })
 </script>

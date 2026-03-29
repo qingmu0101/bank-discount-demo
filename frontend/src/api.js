@@ -72,10 +72,10 @@ export const api = {
       body: JSON.stringify({}),
     })
   },
-  refundOrder(orderNo) {
+  refundOrder(orderNo, refundAmount) {
     return request(`/api/orders/${orderNo}/refund`, {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(refundAmount === undefined ? {} : { refundAmount }),
     })
   },
   getOrder(orderNo) {
